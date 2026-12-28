@@ -9,7 +9,10 @@ use qqbot_core::config;
 use qqbot_core::lifecycle::{self, BackoffBreaker};
 use qqbot_core::logging;
 use qqbot_core::net;
-use qqbot_core::{canonicalize_clean, crypto_random_hex, find_python_executable, APP_VERSION};
+use qqbot_core::{
+    canonicalize_clean, crypto_random_hex, find_python_executable, find_working_python_executable,
+    APP_VERSION,
+};
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
@@ -45,21 +48,30 @@ fn resolve_default_worker_with_exe_dir(
     cfg_path: &Path,
     exe_dir: Option<&Path>,
 ) -> (String, Vec<String>) {
-    // Prefer running Python source directly under Rust supervision (eliminates 626 MB PyInstaller bloat).
+    resolve_default_worker_inner(home, cfg_path, exe_dir, find_working_python_executable(home))
+}
+
+fn resolve_default_worker_inner(
+    home: &Path,
+    cfg_path: &Path,
+    exe_dir: Option<&Path>,
+    working_py: Option<String>,
+) -> (String, Vec<String>) {
     let main_py = home.join("src").join("main.py");
     if main_py.is_file() {
-        let py = find_python_executable(home);
-        let args = vec![
-            "-X".to_string(),
-            "utf8".to_string(),
-            "-u".to_string(),
-            main_py.display().to_string(),
-            "--home".to_string(),
-            home.display().to_string(),
-            "--config".to_string(),
-            cfg_path.display().to_string(),
-        ];
-        return (py, args);
+        if let Some(py) = working_py {
+            let args = vec![
+                "-X".to_string(),
+                "utf8".to_string(),
+                "-u".to_string(),
+                main_py.display().to_string(),
+                "--home".to_string(),
+                home.display().to_string(),
+                "--config".to_string(),
+                cfg_path.display().to_string(),
+            ];
+            return (py, args);
+        }
     }
 
     let frozen_bin = if cfg!(windows) { "QQBot.exe" } else { "QQBot" };
@@ -81,7 +93,8 @@ fn resolve_default_worker_with_exe_dir(
         }
     }
 
-    // Fallback to active PyInstaller runtime only if source tree and sibling bundle are absent.
+    // Fallback to active PyInstaller runtime (or runtime/QQBot) when no working Python exists
+    // or source tree is absent.
     let active_txt = home.join("runtime/active-runtime.txt");
     if let Ok(name) = config::read_text_utf8_strip_bom(&active_txt) {
         let rel = name
@@ -112,13 +125,31 @@ fn resolve_default_worker_with_exe_dir(
             }
         }
     }
+    let default_runtime_exe = home.join("runtime").join("QQBot").join(frozen_bin);
+    if default_runtime_exe.is_file() {
+        return (
+            default_runtime_exe.display().to_string(),
+            vec![
+                "--home".to_string(),
+                home.display().to_string(),
+                "--config".to_string(),
+                cfg_path.display().to_string(),
+            ],
+        );
+    }
+
+    let entry = if main_py.is_file() {
+        main_py.display().to_string()
+    } else {
+        "src/main.py".to_string()
+    };
     (
         find_python_executable(home),
         vec![
             "-X".to_string(),
             "utf8".to_string(),
             "-u".to_string(),
-            "src/main.py".to_string(),
+            entry,
         ],
     )
 }
@@ -652,8 +683,42 @@ mod tests {
         fs::write(exe_dir.join(frozen_bin), b"stub").unwrap();
         let cfg_path = root.join("config.yaml");
 
-        let (_exe, args) = resolve_default_worker_with_exe_dir(&root, &cfg_path, Some(&exe_dir));
+        let (exe, args) = resolve_default_worker_inner(
+            &root,
+            &cfg_path,
+            Some(&exe_dir),
+            Some("python-with-deps".to_string()),
+        );
+        assert_eq!(exe, "python-with-deps");
         assert!(args.iter().any(|a| Path::new(a) == main_py));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn falls_back_to_frozen_worker_when_no_working_python() {
+        let root = temp_test_dir("frozen_fallback");
+        let src_dir = root.join("src");
+        let rt_dir = root.join("runtime/QQBot");
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&rt_dir).unwrap();
+        fs::write(src_dir.join("main.py"), b"print('ok')").unwrap();
+        let frozen_bin = if cfg!(windows) { "QQBot.exe" } else { "QQBot" };
+        let frozen_exe = rt_dir.join(frozen_bin);
+        fs::write(&frozen_exe, b"stub").unwrap();
+        let cfg_path = root.join("config.yaml");
+
+        let (exe, args) = resolve_default_worker_inner(&root, &cfg_path, None, None);
+        assert_eq!(PathBuf::from(&exe), frozen_exe);
+        assert_eq!(
+            args,
+            vec![
+                "--home".to_string(),
+                root.display().to_string(),
+                "--config".to_string(),
+                cfg_path.display().to_string(),
+            ]
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

@@ -205,32 +205,26 @@ fn python_cache() -> &'static Mutex<HashMap<String, String>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Discovers the preferred working Python interpreter checking `QQBOT_PYTHON`, venvs under
-/// `bases`, `CONDA_PREFIX`, every interpreter on `PATH`, and common Conda locations.
-/// Candidates are probed for `pydantic` and `yaml` so broken/unrelated Pythons (or the
-/// Microsoft Store stub) are skipped automatically, and the winner is cached.
-pub fn find_python_executable_in_bases(bases: &[&Path]) -> String {
-    let cache_key = {
-        let mut parts: Vec<String> = bases
-            .iter()
-            .map(|b| normalize_path(b).to_string_lossy().to_ascii_lowercase())
-            .collect();
-        parts.push(env::var("QQBOT_PYTHON").unwrap_or_default());
-        parts.push(env::var("CONDA_PREFIX").unwrap_or_default());
-        parts.push(env::var("PATH").unwrap_or_default());
-        parts.join("\0")
-    };
-    if let Some(hit) = python_cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&cache_key)
-        .cloned()
-    {
-        if Path::new(&hit).is_file() || (!hit.contains('\\') && !hit.contains('/')) {
-            return hit;
+/// Parses Conda's `environments.txt` into candidate Python interpreter paths.
+pub fn parse_conda_environments_txt(content: &str) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for raw in content.trim_start_matches('\u{feff}').lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
         }
+        let dir = Path::new(line);
+        let cand = if cfg!(windows) {
+            dir.join("python.exe")
+        } else {
+            dir.join("bin").join("python")
+        };
+        out.push(cand);
     }
+    out
+}
 
+fn collect_python_candidates(bases: &[&Path]) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
@@ -281,13 +275,12 @@ pub fn find_python_executable_in_bases(bases: &[&Path]) -> String {
             for sub in ["anaconda3", "miniconda3", "Anaconda3", "Miniconda3"] {
                 push_unique_candidate(&mut candidates, &mut seen, p.join(sub).join("python.exe"));
             }
-        }
-        if let Ok(conda) = env::var("CONDA_PREFIX") {
-            push_unique_candidate(
-                &mut candidates,
-                &mut seen,
-                PathBuf::from(conda).join("python.exe"),
-            );
+            let envs_txt = p.join(".conda").join("environments.txt");
+            if let Ok(content) = fs::read_to_string(envs_txt) {
+                for cand in parse_conda_environments_txt(&content) {
+                    push_unique_candidate(&mut candidates, &mut seen, cand);
+                }
+            }
         }
         for root in [
             r"C:\ProgramData\anaconda3\python.exe",
@@ -296,11 +289,91 @@ pub fn find_python_executable_in_bases(bases: &[&Path]) -> String {
             push_unique_candidate(&mut candidates, &mut seen, PathBuf::from(root));
         }
     }
+    #[cfg(not(windows))]
+    {
+        if let Ok(home) = env::var("HOME") {
+            let envs_txt = Path::new(&home).join(".conda").join("environments.txt");
+            if let Ok(content) = fs::read_to_string(envs_txt) {
+                for cand in parse_conda_environments_txt(&content) {
+                    push_unique_candidate(&mut candidates, &mut seen, cand);
+                }
+            }
+        }
+    }
+    candidates
+}
 
+fn python_cache_key(bases: &[&Path]) -> String {
+    let mut parts: Vec<String> = bases
+        .iter()
+        .map(|b| normalize_path(b).to_string_lossy().to_ascii_lowercase())
+        .collect();
+    parts.push(env::var("QQBOT_PYTHON").unwrap_or_default());
+    parts.push(env::var("CONDA_PREFIX").unwrap_or_default());
+    parts.push(env::var("PATH").unwrap_or_default());
+    parts.join("\0")
+}
+
+/// Discovers a Python interpreter that passes the core dependency probe (`pydantic` + `yaml`).
+/// Returns `None` if no discovered candidate has the required dependencies.
+pub fn find_working_python_executable_in_bases(bases: &[&Path]) -> Option<String> {
+    let cache_key = format!("working\0{}", python_cache_key(bases));
+    if let Some(hit) = python_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&cache_key)
+        .cloned()
+    {
+        if !hit.is_empty() && Path::new(&hit).is_file() {
+            return Some(hit);
+        }
+        if hit.is_empty() {
+            return None;
+        }
+    }
+
+    let candidates = collect_python_candidates(bases);
     let chosen = candidates
         .iter()
         .find(|cand| !is_windows_apps_stub(cand) && python_has_core_deps(cand))
-        .or_else(|| candidates.iter().find(|cand| !is_windows_apps_stub(cand)))
+        .map(|p| p.display().to_string());
+
+    python_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(cache_key, chosen.clone().unwrap_or_default());
+    chosen
+}
+
+/// Discovers a working Python interpreter (`pydantic` + `yaml`) for `home`.
+pub fn find_working_python_executable(home: &Path) -> Option<String> {
+    find_working_python_executable_in_bases(&[home])
+}
+
+/// Discovers the preferred working Python interpreter checking `QQBOT_PYTHON`, venvs under
+/// `bases`, `CONDA_PREFIX`, every interpreter on `PATH`, common Conda locations, and
+/// `~/.conda/environments.txt`. Candidates are probed for `pydantic` and `yaml` so
+/// broken/unrelated Pythons (or the Microsoft Store stub) are skipped automatically.
+pub fn find_python_executable_in_bases(bases: &[&Path]) -> String {
+    if let Some(working) = find_working_python_executable_in_bases(bases) {
+        return working;
+    }
+    let cache_key = python_cache_key(bases);
+    if let Some(hit) = python_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&cache_key)
+        .cloned()
+    {
+        if Path::new(&hit).is_file() || (!hit.contains('\\') && !hit.contains('/')) {
+            return hit;
+        }
+    }
+
+    let candidates = collect_python_candidates(bases);
+    let chosen = candidates
+        .iter()
+        .find(|cand| !is_windows_apps_stub(cand))
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| {
             if cfg!(windows) {
@@ -505,4 +578,32 @@ pub fn version_info() -> serde_json::Value {
         "console_version": CONSOLE_VERSION,
         "runtime": "rust",
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_conda_environments_txt_handles_bom_comments_and_blanks() {
+        let sample = "\u{feff}# conda environments\r\n\r\n  D:\\conda\\base  \r\n# skip me\nD:\\conda\\base\\envs\\py312\n";
+        let parsed = parse_conda_environments_txt(sample);
+        if cfg!(windows) {
+            assert_eq!(
+                parsed,
+                vec![
+                    PathBuf::from(r"D:\conda\base\python.exe"),
+                    PathBuf::from(r"D:\conda\base\envs\py312\python.exe"),
+                ]
+            );
+        } else {
+            assert_eq!(
+                parsed,
+                vec![
+                    PathBuf::from(r"D:\conda\base").join("bin/python"),
+                    PathBuf::from(r"D:\conda\base\envs\py312").join("bin/python"),
+                ]
+            );
+        }
+    }
 }
