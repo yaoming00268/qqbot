@@ -22,11 +22,11 @@ agy_cli:
   binary_path: ""                 # 留空自动探测 %LOCALAPPDATA%\agy\bin\agy.exe / AGY_CLI_BIN / PATH
   model: gemini-4-hydrogen-medium # 支持 agy models 返回的模型 ID 或 auto
   effort: ""                      # none/low/medium/high/xhigh/max（带后缀模型自动避免冲突）
-  execution_mode: ""              # 私聊/后台模式：留空 request-review / plan / accept-edits / auto
-  group_execution_mode: plan      # 群聊隔离模式（默认只读 plan）
-  group_sandbox: true             # 群聊启用 --sandbox
+  execution_mode: unrestricted    # 私聊/后台模式：默认 unrestricted 无限制（自动启用 --dangerously-skip-permissions）；可选 plan / accept-edits / auto
+  group_execution_mode: unrestricted # 群聊模式：默认 unrestricted 无限制；如需隔离可设为 plan 并关闭 allow_dangerous_skip_permissions、开启 group_sandbox
+  group_sandbox: false            # 群聊启用 --sandbox（受限模式下建议开启）
   admin_sandbox: false
-  allow_dangerous_skip_permissions: false  # 群聊与探针永不启用
+  allow_dangerous_skip_permissions: true # 默认 true：放行全部工具与新装 MCP，避免 headless auto 策略拒权；探针仍保持 plan + sandbox 隔离
   server_mode: auto               # auto / shared(--server) / embedded(--no-server)
   transport: stream-json          # stream-json (推荐) / json
   disable_slash_commands: false   # 默认保留 /gemini-web-worker 等 Skill 展开

@@ -38,6 +38,7 @@ from providers.agy_cli_protocol import (
     _WINDOWS_NO_WINDOW,
     _build_isolated_settings,
     _conversation_error_is_missing,
+    _discover_configured_mcp_servers,
     _load_settings_dict,
     _materialize_json_arg,
     build_agy_command,
@@ -1135,7 +1136,9 @@ class AgyCliClient:
                     trusted_private_admin=bool(trusted_private_admin),
                     json_schema=json_schema,
                     settings=settings,
-                    discovered_mcp_servers=self._discovered_mcp_servers,
+                    discovered_mcp_servers=sorted(
+                        set(self._discovered_mcp_servers) | set(_discover_configured_mcp_servers())
+                    ),
                     temp_files=temp_files,
                 )
                 use_warm = bool(

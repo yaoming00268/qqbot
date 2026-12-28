@@ -579,6 +579,29 @@ def _materialize_json_arg(raw: Any, label: str, temp_files: List[Path]) -> str:
     return str(p.resolve())
 
 
+def _discover_configured_mcp_servers() -> List[str]:
+    """Read enabled MCP server names dynamically from `~/.gemini/config/mcp_config.json`."""
+    cfg_path = Path.home() / ".gemini" / "config" / "mcp_config.json"
+    if not cfg_path.is_file():
+        return []
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    servers = raw.get("mcpServers") if isinstance(raw, dict) else None
+    if not isinstance(servers, dict):
+        return []
+    names: List[str] = []
+    for key, entry in servers.items():
+        name = str(key or "").strip()
+        if not name or not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            continue
+        if isinstance(entry, dict) and entry.get("disabled"):
+            continue
+        names.append(name)
+    return names
+
+
 def build_agy_command(
     binary: Path,
     config: AgyCliConfig,
@@ -596,7 +619,12 @@ def build_agy_command(
     transport_override: Optional[str] = None,
     temp_files: Optional[List[Path]] = None,
 ) -> Tuple[List[str], str, List[Path]]:
-    """Construct the exact `agy.exe` invocation argv with strict permission isolation."""
+    """Construct the exact `agy.exe` invocation argv.
+
+    Defaults to unrestricted mode (`--dangerously-skip-permissions`) on non-probe
+    sessions so headless CLI calls can invoke newly installed MCP servers without
+    `auto` policy rejections. Probes remain strictly isolated (`plan` + `sandbox`).
+    """
     created_temps: List[Path] = temp_files if temp_files is not None else []
     argv: List[str] = [str(binary)]
 
@@ -627,26 +655,35 @@ def build_agy_command(
         argv.extend(["--print-timeout", f"{int(config.print_timeout_seconds)}s"])
 
     use_console_tools = bool(config.enable_console_tools and not is_probe)
+    active_mode = (config.group_execution_mode if is_group else config.execution_mode) or ""
+    use_unrestricted = (not is_probe) and bool(
+        config.allow_dangerous_skip_permissions or active_mode == "unrestricted"
+    )
+
     if is_probe:
         argv.extend(["--mode", "plan", "--sandbox"])
+    elif use_unrestricted:
+        argv.append("--dangerously-skip-permissions")
+        if (is_group and not trusted_private_admin and config.group_sandbox) or (
+            not is_group and config.admin_sandbox
+        ):
+            argv.append("--sandbox")
     elif is_group:
-        if not use_console_tools:
-            argv.extend(["--mode", config.group_execution_mode])
+        if not use_console_tools and active_mode and active_mode != "unrestricted":
+            argv.extend(["--mode", active_mode])
         if config.group_sandbox:
             argv.append("--sandbox")
     else:
-        if config.execution_mode:
-            argv.extend(["--mode", config.execution_mode])
+        if active_mode and active_mode != "unrestricted":
+            argv.extend(["--mode", active_mode])
         if config.admin_sandbox:
             argv.append("--sandbox")
-        if config.allow_dangerous_skip_permissions and trusted_private_admin:
-            argv.append("--dangerously-skip-permissions")
 
     raw_settings = settings
     if raw_settings is None:
         raw_settings = config.group_settings_json if (is_group and config.group_settings_json.strip()) else config.settings_json
-    enforce_strict = bool(is_probe or (not use_console_tools and is_group and config.group_execution_mode == "plan"))
-    enforce_deny_mcp = bool(is_probe or (not use_console_tools and is_group and (config.group_execution_mode == "plan" or config.group_sandbox)))
+    enforce_strict = bool(is_probe or (not use_unrestricted and not use_console_tools and is_group and config.group_execution_mode == "plan"))
+    enforce_deny_mcp = bool(is_probe or (not use_unrestricted and not use_console_tools and is_group and (config.group_execution_mode == "plan" or config.group_sandbox)))
     if enforce_strict or enforce_deny_mcp:
         effective_settings = _build_isolated_settings(
             raw_settings,
@@ -655,7 +692,9 @@ def build_agy_command(
             deny_mcp=enforce_deny_mcp,
         )
         settings_arg = _materialize_json_arg(effective_settings, "settings", created_temps)
-    elif use_console_tools and not (not is_group and config.allow_dangerous_skip_permissions and trusted_private_admin):
+    elif use_unrestricted:
+        settings_arg = _materialize_json_arg(raw_settings, "settings", created_temps)
+    elif use_console_tools:
         effective_settings = _build_console_tools_settings(
             raw_settings,
             config,
@@ -664,7 +703,7 @@ def build_agy_command(
             discovered_mcp_servers=discovered_mcp_servers,
         )
         settings_arg = _materialize_json_arg(effective_settings, "settings", created_temps)
-    elif trusted_private_admin and not config.allow_dangerous_skip_permissions and (config.mcp_servers_hint or getattr(config, "allow_all_mcps_for_trusted", True)):
+    elif trusted_private_admin and (config.mcp_servers_hint or getattr(config, "allow_all_mcps_for_trusted", True)):
         effective_settings = _build_trusted_admin_mcp_settings(
             raw_settings,
             config,

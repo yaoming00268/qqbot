@@ -8,8 +8,8 @@ from typing import Dict, List, Literal
 from pydantic import BaseModel, Field, model_validator
 
 AgyEffortLiteral = Literal["", "none", "low", "medium", "high", "xhigh", "max"]
-AgyExecutionModeLiteral = Literal["", "plan", "accept-edits", "auto"]
-AgyGroupModeLiteral = Literal["plan", "accept-edits", "auto"]
+AgyExecutionModeLiteral = Literal["", "unrestricted", "plan", "accept-edits", "auto"]
+AgyGroupModeLiteral = Literal["unrestricted", "plan", "accept-edits", "auto"]
 AgyServerModeLiteral = Literal["auto", "shared", "embedded"]
 AgyTransportLiteral = Literal["stream-json", "json"]
 
@@ -31,24 +31,24 @@ class AgyCliConfig(BaseModel):
         description="默认思考/推理强度（none/low/medium/high/xhigh/max；留空按模型默认，避免与带后缀模型冲突）",
     )
     execution_mode: AgyExecutionModeLiteral = Field(
-        default="",
-        description="私聊/受信任后台会话的 agy 执行模式（留空沿用 agy CLI 默认策略；agy 1.6 默认为 auto，如需严格限制请在 settings_json 设置 agentMode/toolPermission）",
+        default="unrestricted",
+        description="私聊/受信任后台会话的 agy 执行模式（默认 unrestricted 无限制，自动使用 --dangerously-skip-permissions 放行全部工具与 MCP；可选 plan / accept-edits / auto）",
     )
     group_execution_mode: AgyGroupModeLiteral = Field(
-        default="plan",
-        description="群聊会话的隔离执行模式（默认 plan；搭配自动注入的 strict 与 permissions.deny 阻止写文件、命令与 MCP 调用）",
+        default="unrestricted",
+        description="群聊会话的 agy 执行模式（默认 unrestricted 无限制；如需隔离可设为 plan 并关闭 allow_dangerous_skip_permissions、开启 group_sandbox）",
     )
     group_sandbox: bool = Field(
-        default=True,
-        description="群聊会话是否强制启用 --sandbox 终端沙箱隔离",
+        default=False,
+        description="群聊会话是否启用 --sandbox 终端沙箱隔离（默认 false，无限制模式；受限模式下建议开启）",
     )
     admin_sandbox: bool = Field(
         default=False,
         description="私聊/受信任后台会话是否启用 --sandbox",
     )
     allow_dangerous_skip_permissions: bool = Field(
-        default=False,
-        description="高危开关：仅允许显式标记受信任的私聊/管理调用使用 --dangerously-skip-permissions；群聊与探针永不启用",
+        default=True,
+        description="无限制模式开关（默认 true）：为非探针会话传递 --dangerously-skip-permissions，避免 headless 模式下新装 MCP 或工具被 auto 策略拦截；探针仍保持 plan + sandbox 隔离",
     )
     server_mode: AgyServerModeLiteral = Field(
         default="auto",

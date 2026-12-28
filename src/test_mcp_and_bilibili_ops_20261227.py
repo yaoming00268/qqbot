@@ -15,8 +15,33 @@ import bilibili_operations
 
 
 def test_trusted_turn_allows_all_mcps_while_untrusted_group_stays_isolated():
+    # Default config is unrestricted so headless CLI can call any newly installed MCP without auto denials
+    default_cfg = AgyCliConfig(enable_console_tools=True)
+    assert default_cfg.allow_dangerous_skip_permissions is True
+    assert default_cfg.execution_mode == "unrestricted"
+    assert default_cfg.group_execution_mode == "unrestricted"
+    assert default_cfg.group_sandbox is False
+    unrestricted_argv, _, unrestricted_temps = build_agy_command(
+        Path("C:/fake/agy.exe"),
+        default_cfg,
+        prompt="hi",
+        is_group=True,
+        trusted_private_admin=True,
+    )
+    try:
+        assert "--dangerously-skip-permissions" in unrestricted_argv
+        assert "--mode" not in unrestricted_argv
+        assert "--sandbox" not in unrestricted_argv
+    finally:
+        for p in unrestricted_temps:
+            p.unlink(missing_ok=True)
+
+    # Explicit restricted opt-in preserves whitelist/deny isolation for untrusted groups
     cfg = AgyCliConfig(
         enable_console_tools=True,
+        execution_mode="auto",
+        group_execution_mode="plan",
+        allow_dangerous_skip_permissions=False,
         allow_all_mcps_for_trusted=True,
         group_allowed_mcps=["qqbot", "gemini-web-mcp"],
         mcp_servers_hint=["qqbot", "gemini-web-mcp", "bilibili-mcp"],

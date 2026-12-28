@@ -81,18 +81,50 @@ def test_resolve_model_and_effort_prevents_cli_conflicts():
     assert resolve_model_and_effort("auto", "xhigh", cfg) == ("", "xhigh")
 
 
+def test_default_unrestricted_mode_skips_permissions_except_probe():
+    cfg = AgyCliConfig()
+    assert cfg.execution_mode == "unrestricted"
+    assert cfg.group_execution_mode == "unrestricted"
+    assert cfg.group_sandbox is False
+    assert cfg.allow_dangerous_skip_permissions is True
+
+    fake_bin = Path("C:/fake/agy.exe")
+    for is_group, trusted in ((False, False), (False, True), (True, False), (True, True)):
+        argv, _, temps = build_agy_command(
+            fake_bin, cfg, prompt="hi", is_group=is_group, trusted_private_admin=trusted
+        )
+        try:
+            assert "--dangerously-skip-permissions" in argv
+            assert "--mode" not in argv
+            assert "--sandbox" not in argv
+        finally:
+            for p in temps:
+                p.unlink(missing_ok=True)
+
+    probe_argv, _, probe_temps = build_agy_command(
+        fake_bin, cfg, prompt="ping", is_probe=True, trusted_private_admin=True
+    )
+    try:
+        assert "--dangerously-skip-permissions" not in probe_argv
+        assert "--mode" in probe_argv and probe_argv[probe_argv.index("--mode") + 1] == "plan"
+        assert "--sandbox" in probe_argv
+    finally:
+        for p in probe_temps:
+            p.unlink(missing_ok=True)
+
+
 def test_build_agy_command_permission_isolation_and_flags(tmp_path: Path):
     cfg = AgyCliConfig(
         execution_mode="auto",
         group_execution_mode="plan",
         group_sandbox=True,
-        allow_dangerous_skip_permissions=True,
+        allow_dangerous_skip_permissions=False,
         server_mode="embedded",
         disable_slash_commands=False,
     )
     fake_bin = Path("C:/fake/agy.exe")
 
-    # Group chat NEVER gets --dangerously-skip-permissions AND enforces strict --settings + deny rules
+    # Group chat in explicit restricted mode enforces strict --settings + deny rules
     grp_temps: list[Path] = []
     bom_settings = tmp_path / "group_bom.json"
     bom_settings.write_text(
@@ -151,16 +183,17 @@ def test_build_agy_command_permission_isolation_and_flags(tmp_path: Path):
         for p in probe_temps:
             p.unlink(missing_ok=True)
 
-    # Private non-trusted call NEVER gets --dangerously-skip-permissions
+    # Restricted private non-trusted call NEVER gets --dangerously-skip-permissions
     priv_argv, _, _ = build_agy_command(
         fake_bin, cfg, prompt="hi", is_group=False, trusted_private_admin=False
     )
     assert "--dangerously-skip-permissions" not in priv_argv
 
-    # Private explicitly trusted call receives it
+    # Explicit unrestricted config passes --dangerously-skip-permissions and preserves raw settings
+    cfg_admin = cfg.model_copy(update={"allow_dangerous_skip_permissions": True})
     admin_argv, _, _ = build_agy_command(
         fake_bin,
-        cfg,
+        cfg_admin,
         prompt="hi",
         is_group=False,
         trusted_private_admin=True,
@@ -432,7 +465,10 @@ def test_agy_cli_client_end_to_end_with_fake_binary(tmp_path: Path, monkeypatch)
     cfg = AgyCliConfig(
         binary_path=str(fake_exe),
         model="gemini-4-hydrogen-medium",
-        allow_dangerous_skip_permissions=True,
+        execution_mode="auto",
+        group_execution_mode="plan",
+        group_sandbox=True,
+        allow_dangerous_skip_permissions=False,
         max_concurrent_processes=1,
         max_idle_sessions=10,
         auto_clean_temp_conversations=True,

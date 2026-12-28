@@ -129,10 +129,10 @@ impl Default for ConfigSnapshot {
             antigravity_tier_overrides: BTreeMap::new(),
             agy_cli_model: "gemini-4-hydrogen-medium".to_string(),
             agy_cli_effort: String::new(),
-            agy_cli_execution_mode: String::new(),
-            agy_cli_group_execution_mode: "plan".to_string(),
-            agy_cli_group_sandbox: true,
-            agy_cli_allow_dangerous_skip_permissions: false,
+            agy_cli_execution_mode: "unrestricted".to_string(),
+            agy_cli_group_execution_mode: "unrestricted".to_string(),
+            agy_cli_group_sandbox: false,
+            agy_cli_allow_dangerous_skip_permissions: true,
             agy_cli_server_mode: "auto".to_string(),
             agy_cli_transport: "stream-json".to_string(),
             bilibili_enabled: false,
@@ -222,8 +222,10 @@ impl ConfigSnapshot {
 
         let agy_cli_active = self.model_backend == "agy_cli" || self.agent_backend == "agy_cli";
         if agy_cli_active
+            && !self.agy_cli_allow_dangerous_skip_permissions
             && !self.agy_cli_group_sandbox
             && self.agy_cli_group_execution_mode != "plan"
+            && self.agy_cli_group_execution_mode != "unrestricted"
         {
             issues.push(ConfigHealthIssue {
                 severity: "warning".to_string(),
@@ -233,15 +235,6 @@ impl ConfigSnapshot {
                     self.agy_cli_group_execution_mode
                 ),
                 remediation: "建议将 agy_cli.group_execution_mode 设为 plan 或开启 agy_cli.group_sandbox=true。".to_string(),
-            });
-        }
-
-        if agy_cli_active && self.agy_cli_allow_dangerous_skip_permissions {
-            issues.push(ConfigHealthIssue {
-                severity: "warning".to_string(),
-                code: "AGY_CLI_DANGEROUS_SKIP_PERMISSIONS".to_string(),
-                message: "agy_cli.allow_dangerous_skip_permissions=true；仅在显式受信任的私聊/管理调用生效，请确认用途。".to_string(),
-                remediation: "日常使用建议保持 false，或搭配 --settings 与 --sandbox 精细放权。".to_string(),
             });
         }
 
@@ -1119,6 +1112,18 @@ bilibili:
 
     #[test]
     fn parse_config_supports_agy_cli_and_flags_unisolated_group() {
+        let default_yaml = r#"
+model_backend:
+  backend: agy_cli
+"#;
+        let default_snap = parse_config_yaml(default_yaml);
+        assert_eq!(default_snap.agy_cli_execution_mode, "unrestricted");
+        assert_eq!(default_snap.agy_cli_group_execution_mode, "unrestricted");
+        assert!(!default_snap.agy_cli_group_sandbox);
+        assert!(default_snap.agy_cli_allow_dangerous_skip_permissions);
+        let default_issues = default_snap.health_issues(Path::new("."));
+        assert!(!default_issues.iter().any(|i| i.code.starts_with("AGY_CLI_")));
+
         let yaml = r#"
 model_backend:
   backend: agy_cli
@@ -1128,7 +1133,7 @@ agy_cli:
   execution_mode: plan
   group_execution_mode: auto
   group_sandbox: false
-  allow_dangerous_skip_permissions: true
+  allow_dangerous_skip_permissions: false
   server_mode: embedded
   transport: stream-json
 "#;
@@ -1138,15 +1143,12 @@ agy_cli:
         assert_eq!(snap.agy_cli_effort, "high");
         assert_eq!(snap.agy_cli_group_execution_mode, "auto");
         assert!(!snap.agy_cli_group_sandbox);
-        assert!(snap.agy_cli_allow_dangerous_skip_permissions);
+        assert!(!snap.agy_cli_allow_dangerous_skip_permissions);
         assert_eq!(snap.agy_cli_server_mode, "embedded");
         assert_eq!(snap.agy_cli_transport, "stream-json");
 
         let issues = snap.health_issues(Path::new("."));
         assert!(issues.iter().any(|i| i.code == "AGY_CLI_GROUP_UNISOLATED"));
-        assert!(issues
-            .iter()
-            .any(|i| i.code == "AGY_CLI_DANGEROUS_SKIP_PERMISSIONS"));
 
         let agent_yaml = r#"
 model_backend:
@@ -1155,7 +1157,7 @@ model_backend:
 agy_cli:
   group_execution_mode: auto
   group_sandbox: false
-  allow_dangerous_skip_permissions: true
+  allow_dangerous_skip_permissions: false
 "#;
         let agent_snap = parse_config_yaml(agent_yaml);
         assert_eq!(agent_snap.agent_backend, "agy_cli");
@@ -1163,9 +1165,6 @@ agy_cli:
         assert!(agent_issues
             .iter()
             .any(|i| i.code == "AGY_CLI_GROUP_UNISOLATED"));
-        assert!(agent_issues
-            .iter()
-            .any(|i| i.code == "AGY_CLI_DANGEROUS_SKIP_PERMISSIONS"));
     }
 
     #[test]

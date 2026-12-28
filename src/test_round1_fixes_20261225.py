@@ -29,9 +29,10 @@ def test_p0_1_agy_cli_console_tools_policy_and_probe_isolation():
 
     cfg = AgyCliConfig(
         enable_console_tools=True,
+        execution_mode="auto",
         group_execution_mode="plan",
         group_sandbox=True,
-        allow_dangerous_skip_permissions=True,
+        allow_dangerous_skip_permissions=False,
         mcp_servers_hint=["qqbot", "gemini-web-mcp"],
     )
     client = AgyCliClient(cfg)
@@ -528,8 +529,10 @@ def test_live_config_yaml_validates_with_round1_fixes():
 def test_review_fix_group_console_tools_denies_file_edits_and_other_mcps():
     cfg = AgyCliConfig(
         enable_console_tools=True,
+        execution_mode="auto",
         group_execution_mode="plan",
         group_sandbox=True,
+        allow_dangerous_skip_permissions=False,
         mcp_servers_hint=["qqbot", "gemini-web-mcp"],
     )
     fake_bin = Path("C:/fake/agy.exe")

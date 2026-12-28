@@ -71,6 +71,7 @@ pub struct ConfigFormValues {
     pub agy_cli_execution_mode: String,
     pub agy_cli_group_execution_mode: String,
     pub agy_cli_group_sandbox: bool,
+    pub agy_cli_allow_dangerous_skip_permissions: bool,
     pub agy_cli_transport: String,
     pub web_worker_enabled: bool,
     pub web_worker_model: String,
@@ -136,9 +137,10 @@ impl Default for ConfigFormValues {
             model_routing_enabled: true,
             agy_cli_model: "gemini-helium-medium".to_string(),
             agy_cli_effort: "medium".to_string(),
-            agy_cli_execution_mode: "auto".to_string(),
-            agy_cli_group_execution_mode: "plan".to_string(),
-            agy_cli_group_sandbox: true,
+            agy_cli_execution_mode: "unrestricted".to_string(),
+            agy_cli_group_execution_mode: "unrestricted".to_string(),
+            agy_cli_group_sandbox: false,
+            agy_cli_allow_dangerous_skip_permissions: true,
             agy_cli_transport: "stream-json".to_string(),
             web_worker_enabled: true,
             web_worker_model: "auto".to_string(),
@@ -275,6 +277,11 @@ impl ConfigFormValues {
                 yaml,
                 &["agy_cli", "group_sandbox"],
                 d.agy_cli_group_sandbox,
+            ),
+            agy_cli_allow_dangerous_skip_permissions: read_yaml_bool(
+                yaml,
+                &["agy_cli", "allow_dangerous_skip_permissions"],
+                d.agy_cli_allow_dangerous_skip_permissions,
             ),
             agy_cli_transport: read_yaml_string(
                 yaml,
@@ -446,6 +453,10 @@ impl ConfigFormValues {
             &["agy_cli", "group_execution_mode"]
         );
         cmp_bool!(agy_cli_group_sandbox, &["agy_cli", "group_sandbox"]);
+        cmp_bool!(
+            agy_cli_allow_dangerous_skip_permissions,
+            &["agy_cli", "allow_dangerous_skip_permissions"]
+        );
         cmp_str!(agy_cli_transport, &["agy_cli", "transport"]);
         cmp_bool!(web_worker_enabled, &["gemini_web_worker", "enabled"]);
         cmp_str!(web_worker_model, &["gemini_web_worker", "model"]);
@@ -864,31 +875,36 @@ pub fn render_config_models(
                             ],
                         );
                     });
-                    form_row(ui, pal, "私聊执行模式", "主人的私聊会话权限策略", |ui| {
+                    form_row(ui, pal, "私聊执行模式", "默认无限制（自动放行全部工具与 MCP）", |ui| {
                         combo_field(
                             ui,
                             "combo_agy_exec",
                             &mut f.agy_cli_execution_mode,
                             &[
+                                ("unrestricted", "unrestricted（无限制 · 默认）"),
                                 ("auto", "auto"),
-                                ("plan", "plan"),
-                                ("default", "default"),
+                                ("accept-edits", "accept-edits"),
+                                ("plan", "plan（只读）"),
                             ],
                         );
                     });
-                    form_row(ui, pal, "群聊执行模式", "多人场景建议保持保守策略", |ui| {
+                    form_row(ui, pal, "群聊执行模式", "默认无限制；如需隔离可选 plan", |ui| {
                         combo_field(
                             ui,
                             "combo_agy_group_exec",
                             &mut f.agy_cli_group_execution_mode,
                             &[
-                                ("plan", "plan（推荐）"),
+                                ("unrestricted", "unrestricted（无限制 · 默认）"),
                                 ("auto", "auto"),
-                                ("default", "default"),
+                                ("accept-edits", "accept-edits"),
+                                ("plan", "plan（只读）"),
                             ],
                         );
                     });
-                    form_row(ui, pal, "群聊沙箱隔离", "强烈建议开启以防群聊误操作本机", |ui| {
+                    form_row(ui, pal, "无限制跳过权限确认", "启用 --dangerously-skip-permissions 防止新装 MCP 被拒", |ui| {
+                        ui.checkbox(&mut f.agy_cli_allow_dangerous_skip_permissions, "已开启（默认）");
+                    });
+                    form_row(ui, pal, "群聊沙箱隔离", "仅在受限模式下建议开启", |ui| {
                         ui.checkbox(&mut f.agy_cli_group_sandbox, "已隔离");
                     });
                     form_row(ui, pal, "传输协议", "stream-json 支持低延迟流式输出", |ui| {
