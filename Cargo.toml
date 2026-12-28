@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/qqbot-core",
+    "crates/qqbot-daemon",
+    "crates/qqbot-studio",
+    "src/rust_cli",
+]
+
+[workspace.package]
+version = "6.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["qqbot contributors"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

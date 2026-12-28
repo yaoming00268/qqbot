@@ -1,8 +1,8 @@
 # 代码修复与媒体功能实施报告
 
-2026-10-27，工作区 `G:/qqbot`。原审阅 A1–A11 已完成代码修复，媒体检索、处理、双通道发送、任务管理和 GUI 已接入。**154 项隔离回归测试全部通过，无失败、错误或跳过**。另已通过真实公网搜图、图片下载、视频候选检索、Python 官方 PDF 提取及 GUI 渲染检查。没有向真实 QQ 联系人发送测试消息。
+2026-10-27，工作区 `<QQBOT_ROOT>`。原审阅 A1–A11 已完成代码修复，媒体检索、处理、双通道发送、任务管理和 GUI 已接入。**154 项隔离回归测试全部通过，无失败、错误或跳过**。另已通过真实公网搜图、图片下载、视频候选检索、Python 官方 PDF 提取及 GUI 渲染检查。没有向真实 QQ 联系人发送测试消息。
 
-原始业务源码备份在 [baseline](G:/qqbot/implementation_artifacts/baseline)，变更内容见 [changes.diff](G:/qqbot/implementation_artifacts/changes.diff)。实际 `config.yaml`、`personas.yaml` 的哈希与审阅记录一致；没有替换用户凭据。现有配置缺少 `media` 节时自动使用默认值。
+原始业务源码备份在 [baseline](<QQBOT_ROOT>/implementation_artifacts/baseline)，变更内容见 [changes.diff](<QQBOT_ROOT>/implementation_artifacts/changes.diff)。实际 `config.yaml`、`personas.yaml` 的哈希与审阅记录一致；没有替换用户凭据。现有配置缺少 `media` 节时自动使用默认值。
 
 ## 原审阅修复对照
 
@@ -51,15 +51,15 @@ OneBot 同机网关使用已验证文件的本地路径；跨设备 NapCat 按�
 
 默认 auto 搜索使用 Bing 结构化结果，失败/无结果时尝试 Wikimedia，可另配自定义搜索 API。此次网络中 Wikimedia 超时，Bing 可用，因此调整了默认顺序。Bing 视频通常只有播放页，候选明确标为“仅原页面”；需要发送真实文件时使用可下载直链、自定义源或可访问的 Wikimedia。未实现登录/付费/加密视频平台下载。音频/语音暂未接入。
 
-缓存在新任务开始时按 TTL/容量目标清理，保护在途文件和有效候选；下载/转码中的文件可暂时超过容量目标。取消会回收下载临时文件并停止 ffmpeg，已受理消息不能靠取消撤回。通用附件支持范围、配置接口协议和操作命令见 [README](G:/qqbot/README.md)及 [config.yaml.example](G:/qqbot/config.yaml.example)。
+缓存在新任务开始时按 TTL/容量目标清理，保护在途文件和有效候选；下载/转码中的文件可暂时超过容量目标。取消会回收下载临时文件并停止 ffmpeg，已受理消息不能靠取消撤回。通用附件支持范围、配置接口协议和操作命令见 [README](<QQBOT_ROOT>/README.md)及 [config.yaml.example](<QQBOT_ROOT>/config.yaml.example)。
 
 ## 验证记录
 
-- `python implementation_artifacts/validate.py`：**154/154 通过**，其中原有测试 112 项、新增媒体与修复测试 42 项。测试使用临时副本和虚构凭据，阻止外部连接与任意外部进程，仅允许本地 ffmpeg/ffprobe。包括 Windows Proactor 的连接入口阻断。详见 [结果](G:/qqbot/implementation_artifacts/test_results.json)和 [日志](G:/qqbot/implementation_artifacts/tests.log)。
+- `python implementation_artifacts/validate.py`：**154/154 通过**，其中原有测试 112 项、新增媒体与修复测试 42 项。测试使用临时副本和虚构凭据，阻止外部连接与任意外部进程，仅允许本地 ffmpeg/ffprobe。包括 Windows Proactor 的连接入口阻断。详见 [结果](<QQBOT_ROOT>/implementation_artifacts/test_results.json)和 [日志](<QQBOT_ROOT>/implementation_artifacts/tests.log)。
 - 真实本地生成 WebM 色块视频，通过 ffprobe 和 ffmpeg 转为 H.264 MP4，再验证时长限制。
-- 公网只读烟雾检查：图片 5 条候选；实际下载 PNG，658×803，528284 字节；视频 5 条候选；从官方 3.13 PDF ZIP 提取教程 PDF，692371 字节。未把播放页或封面当成视频文件。来源、摘要和结果见 [public_smoke.json](G:/qqbot/implementation_artifacts/public_smoke.json)。
-- GUI 离屏创建、媒体配置保存、预览路径校验均通过；按应用主题渲染并检查 [media_gui.png](G:/qqbot/implementation_artifacts/media_gui.png)。截图中的任务及图片是本地示例。
-- 配置示例解析、运行依赖版本、受保护配置哈希和变更文件清单见 [交付校验记录](G:/qqbot/implementation_artifacts/delivery_manifest.json)。
+- 公网只读烟雾检查：图片 5 条候选；实际下载 PNG，658×803，528284 字节；视频 5 条候选；从官方 3.13 PDF ZIP 提取教程 PDF，692371 字节。未把播放页或封面当成视频文件。来源、摘要和结果见 [public_smoke.json](<QQBOT_ROOT>/implementation_artifacts/public_smoke.json)。
+- GUI 离屏创建、媒体配置保存、预览路径校验均通过；按应用主题渲染并检查 [media_gui.png](<QQBOT_ROOT>/implementation_artifacts/media_gui.png)。截图中的任务及图片是本地示例。
+- 配置示例解析、运行依赖版本、受保护配置哈希和变更文件清单见 [交付校验记录](<QQBOT_ROOT>/implementation_artifacts/delivery_manifest.json)。
 
 历史证据说明：实施初期误复用了旧审阅运行器，覆盖了 `review_artifacts/review_20261027/evidence.json` 和 `unit_tests.log`，两者现在不能作为实施前缺陷的原始复现记录。原审阅报告保留为历史问题说明；本次结果独立保存在 implementation_artifacts，没有用通过后的源码重新制造旧缺陷证据。
 

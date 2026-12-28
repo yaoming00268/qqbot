@@ -14,6 +14,10 @@ dist/
 *.tmp
 *.backup
 *.bak
+*.lock
+config.yaml.lock
+*.cookies.json
+!*.cookies.example.json
 .env
 .env.*
 !.env.example
@@ -51,11 +55,16 @@ dist/
 /config.*.yaml
 /personas.yaml
 /personas.*.yaml
+/src/personas.yaml
+/src/personas.*.yaml
 /emotion_studio/
 /napcat/
 /NapCat.Framework/
 /tools/
 /build_artifacts/
+/src/build_artifacts/
+/target/
+/src/rust_cli/target/
 /implementation_artifacts/*
 !/implementation_artifacts/validate.py
 !/implementation_artifacts/gemini_browser_setup/
@@ -64,3 +73,5 @@ dist/
 /review_artifacts/
 /maintenance_reports/
 /reports/
+/src/maintenance/archive/
+desktop.ini

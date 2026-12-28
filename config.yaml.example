@@ -2,9 +2,58 @@
 # QQ 官方开放平台机器人 + Antigravity Gemini 账号配额配置
 # ========================================================
 
-# 模型后端：默认 antigravity；deepseek_harness 使用官方 SDK 与独立持久会话。
+# 日常聊天后端支持 Gemini 网页自动对话（web_gemini_manual）。
 model_backend:
-  backend: antigravity
+  backend: antigravity  # 可选: antigravity / agy_cli / deepseek_harness / openai_compatible / gemini_web_worker / web_gemini_manual
+  agent_backend: disabled  # 兼容旧配置，可选 antigravity / agy_cli / deepseek_harness / openai_compatible / gemini_web_worker
+model_routing:
+  enabled: true                   # 分层模型与思考强度路由：简单对话用轻量模型，复杂/失败时自动升级
+  simple_model: flash_lite
+  simple_thinking: low
+  standard_model: flash
+  standard_thinking: medium
+  escalation_model: pro
+  escalation_thinking: high
+  escalate_after_failures: 2
+  simple_char_threshold: 180
+  web_simple_model: ""
+  web_escalation_model: ""
+agy_cli:
+  binary_path: ""                 # 留空自动探测 %LOCALAPPDATA%\agy\bin\agy.exe / AGY_CLI_BIN / PATH
+  model: gemini-4-hydrogen-medium # 支持 agy models 返回的模型 ID 或 auto
+  effort: ""                      # none/low/medium/high/xhigh/max（带后缀模型自动避免冲突）
+  execution_mode: ""              # 私聊/后台模式：留空 request-review / plan / accept-edits / auto
+  group_execution_mode: plan      # 群聊隔离模式（默认只读 plan）
+  group_sandbox: true             # 群聊启用 --sandbox
+  admin_sandbox: false
+  allow_dangerous_skip_permissions: false  # 群聊与探针永不启用
+  server_mode: auto               # auto / shared(--server) / embedded(--no-server)
+  transport: stream-json          # stream-json (推荐) / json
+  disable_slash_commands: false   # 默认保留 /gemini-web-worker 等 Skill 展开
+  allow_all_mcps_for_trusted: true  # 主人/私聊/受信任后台允许自由调用已安装 MCP；群聊普通成员受 group_allowed_mcps 限制
+  group_allowed_mcps: ["qqbot", "gemini-web-mcp"]
+  mcp_servers_hint: ["qqbot", "gemini-web-mcp", "bilibili-mcp"]
+  auto_clean_temp_conversations: true
+  persist_chat_conversations: true
+  max_concurrent_processes: 3
+  timeout_seconds: 180.0
+  print_timeout_seconds: 180
+gemini_web_worker:
+  enabled: false
+  binary_path: ""                 # 留空自动探测 GEMINI_WEB_MCP_BIN / skill bin-path.txt / %LOCALAPPDATA% / PATH
+  data_dir: ""                    # 留空跟随 GWM_DATA_DIR 或 %LOCALAPPDATA%\gemini-web-mcp
+  auto_start_daemon: true
+  default_task_mode: task
+  default_humanize_mode: light
+  default_typing_preset: natural
+  default_keep_context: false
+  default_auto_delete_on_collect: true
+  default_drive_output: auto
+  drive_export_format: md
+  max_concurrency: 3
+  admin_only_in_group: true
+webchat:
+  turn_ttl_seconds: 1800
 deepseek_harness:
   home: data/dsh
   workspace: .
@@ -12,6 +61,16 @@ deepseek_harness:
   model: deepseek-v4-flash
   base_url: ""
   api_key_env: DEEPSEEK_API_KEY
+# 可选通用 OpenAI-compatible 后端（支持 OpenAI / DeepSeek / Ollama / SiliconFlow / OpenRouter / vLLM / LM Studio）
+openai_compatible:
+  base_url: https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+  model: gpt-4o-mini
+  timeout_seconds: 60.0
+  max_history_messages: 24
+  temperature: 0.7
+  max_tokens: 0
+  model_aliases: {}
 
 # 可选语音输出，先用 voice.bat setup 和 voice.bat studio-setup 安装，再从语音工作室开启。
 voice:
@@ -77,7 +136,8 @@ voice:
 # QQ 开放平台开发者凭据 (前往 https://q.qq.com/#/apps/bot 获取)
 qq:
   appid: ""          # 请填入您在 QQ 开放平台申请的机器人 AppID
-  secret: ""         # 请填入对应的 AppSecret
+  secret: ""         # 留空时自动读取环境变量 QQ_BOT_SECRET；也可写 "${QQ_BOT_SECRET}" 引用环境变量
+  secret_env: "QQ_BOT_SECRET"  # 可选：自定义读取 AppSecret 的环境变量名
   is_sandbox: false  # 是否为沙箱测试模式（开发测试阶段可设为 true）
 
 # 情感分析：main 沿用主会话；lmstudio 使用本地语言模型；local_classifier 读取训练分类器。
@@ -116,7 +176,9 @@ agent:
 
 # Antigravity 本地 Gemini 配额中继配置
 antigravity:
-  default_model: "flash"       # 默认模型: flash (Gemini 3.8 Flash), pro (Gemini 3.8 Pro), flash_lite (极速)
+  default_model: "flash"       # 主对话默认模型: flash, pro, flash_lite 或模型 ID (如 gemini-4-hydrogen-medium)
+  subagent_model: "gemini-4-hydrogen-medium" # 子代理默认主力模型（4h / gemini-4-hydrogen-medium）
+  tier_overrides: {}           # 可选：档位覆盖映射，如 {flash: gemini-4-hydrogen-medium, pro: gemini-4-neon-high}
   ls_address: ""               # Antigravity Language Server 地址，留空自动检测 (例如 localhost:7873)
   csrf_token: ""               # Antigravity CSRF Token，留空自动检测
   language_server_path: ""     # language_server.exe 路径，留空自动定位
@@ -178,22 +240,13 @@ media:
   enabled: true
   image_enabled: true
   image_generation_enabled: true
-  image_generation_provider: "gemini_web"  # gemini_web: 网页端（支持原图编辑）；native: 原生工具；api: 图片 API
+  image_generation_provider: "native"    # native: 原生工具；gemini_web: 网页端（支持原图编辑）；api: 图片 API
   image_generation_api_url: ""         # API 模式填写完整地址，可使用本机图片服务
   image_generation_api_key_env: "QQBOT_IMAGE_GENERATION_KEY"
   image_generation_model: ""           # API 模式填写服务支持的模型
   gemini_web:
-    transport: "cookie"                # cookie 为原有模式；browser 启用独立浏览器页面
-    page_profile_dir: "data/gemini_web/page-profile"  # browser 模式专用登录资料目录
-    model: "pro"                      # pro / flash / flash-lite / auto；也可填写账号支持的模型全名
-    auto_browser: true                 # 自动复用已连接或可直接读取的浏览器登录态
-    browser: "auto"                    # auto / chrome / edge / brave / firefox
-    browser_profile: ""                # 留空使用最近使用的配置；也可指定配置目录
-    auto_proxy: true                   # 代理环境变量未设置时自动使用系统代理
-    cookie_file: "data/gemini_web/cookies.json"
-    secure_1psid_env: "QQBOT_GEMINI_1PSID"      # 环境变量的值为 __Secure-1PSID
-    secure_1psidts_env: "QQBOT_GEMINI_1PSIDTS"  # 环境变量的值为 __Secure-1PSIDTS（可选）
-    proxy_env: "HTTPS_PROXY"           # 代理地址环境变量名；留空直连
+    transport: "mcp"                   # 统一通过 gemini-web-mcp 桥接执行（旧版 cookie/browser 会自动迁移并忽略历史字段）
+    model: "pro"                       # pro / fast / thinking / auto / neon / helium
     timeout_seconds: 600
   video_enabled: true
   video_generation_enabled: true
@@ -203,7 +256,7 @@ media:
   max_image_count: 5
   max_image_mb: 10
   max_video_mb: 50
-  max_file_mb: 100
+  max_file_mb: 1024
   default_video_max_seconds: 120
   download_timeout_seconds: 60
   upload_timeout_seconds: 120
@@ -273,6 +326,21 @@ broadcast_voice:
   voicestudio:
     backend_endpoint: "http://127.0.0.1:9882"  # 如启用 VoiceStudio，可将上层 endpoint 设为 9883
 
+# 独立视频制作语音与字幕管线（不与 QQ 或直播语音共用）
+video_voice:
+  enabled: false
+  provider: "gpt_sovits_v2"
+  endpoint: "http://127.0.0.1:9884"
+  character: "atri"
+  default_language: "zh"
+  streaming: true
+  subtitle_language: "zh"  # zh / ja / en / bilingual
+  auto_start: false
+  cache_dir: "data/cache/video-voice"
+  catalog_path: "data/voice/catalog.json"
+  voicestudio:
+    backend_endpoint: "http://127.0.0.1:9884"
+
 # 透明Live2D浏览器画面；VTube Studio可选，OBS 28+内置WebSocket 5
 vtuber:
   enabled: false
@@ -321,3 +389,42 @@ bilibili:
     executable: ""             # 留空自动检测，或在控制台选择 livehime.exe
     transport: "window"        # window / obs_virtual_camera
     audio_device: ""           # 虚拟摄像头无音频，在直播姬另选音频设备
+
+# ============================================================
+# QQBot v2.1 新增配置：人性化引擎 / 四维融合记忆 / 统一插件系统
+# ============================================================
+humanization:
+  enabled: true
+  enable_inner_thought: true       # 两阶段 <thought> 内心潜台词（发送前自动剥离）
+  mood_half_life_minutes: 45.0     # 情绪半衰期（分钟）
+  proactive_daily_cap: 2           # 每群每日主动念头分享上限
+  quiet_hour_start: 0              # 静默勿扰开始小时
+  quiet_hour_end: 7                # 静默勿扰结束小时
+  enable_bubble_delays: true       # 多气泡 1.2s-3.5s 拟真打字停顿
+
+memory_v2:
+  enabled: true
+  base_half_life_days: 30.0        # 艾宾浩斯遗忘基础半衰期（天）
+  max_prompt_chars: 900            # 单轮四维+Wiki 记忆注入上限
+  auto_conflict_resolution: true   # 同实体同属性冲突自动覆盖与审计
+  firewall_enabled: true           # 写入防火墙（拦截密钥/PII/提示词污染/防回音）
+  wiki_enabled: true               # 启用结构化 Wiki 知识卡片（草稿/发布/回滚）
+  session_recall_dedup: true       # 会话级记忆召回防复读去重
+  sleep_maintenance_enabled: true  # 启用四阶段睡眠巩固
+
+group_ops:
+  enabled: true                    # 群运营自动化（打卡/排行/日报/入群欢迎）
+  welcome_enabled: true            # 启用新人入群欢迎
+  welcome_template: "欢迎 {user_name} 加入本群！发 /help 可以看我都会些什么~"
+  checkin_enabled: true            # 启用每日打卡与连胜统计
+  repeat_chain_enabled: false      # 是否启用群聊复读跟风
+  repeat_threshold: 3              # 连续相同消息触发复读的阈值
+  dlq_enabled: true                # 发送失败写入弹性投递死信队列（DLQ）
+  dlq_max_retries: 3               # 死信队列最大自动补报次数
+  unread_flush_on_speech: true     # 用户重新发言时自动补报待投递消息
+
+plugins:
+  enabled: true
+  load_builtin: true               # 加载内置官方插件（reminder / group_digest / fun_toolbox / interest_radar / group_ops）
+  external_plugins_dir: plugins    # 用户第三方扩展插件目录（自动发现 *.py）
+  disabled_plugins: []

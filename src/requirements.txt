@@ -1,0 +1,26 @@
+qq-botpy>=1.2.1
+pyyaml>=6.0.1
+pydantic>=2.0.0
+aiofiles>=23.0.0
+aiohttp>=3.10,<4
+Pillow>=10.4,<13
+websockets>=13,<18
+uiautomation>=2.0.20; sys_platform == "win32"
+pycdlib>=1.14.0
+gemini-webapi>=2.1.1,<3
+cryptography>=44,<49
+rapidocr-onnxruntime>=1.4.4,<2
+playwright>=1.51,<2
+lmstudio>=1.5,<2
+numpy>=1.26,<3
+pykakasi==2.3.0
+silk-python==0.2.9
+deepseek-harness-sdk==0.2.2rc2
+deepseek-harness-runtime-bin==0.2.2rc2
+requests>=2.32,<3
+wrapt>=1.16,<2
+psutil>=5.9,<8
+
+# Windows Core Audio session control for opt-in local spectator playback
+pycaw==20260927; sys_platform == "win32"
+comtypes==1.4.16; sys_platform == "win32"

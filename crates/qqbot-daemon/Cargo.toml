@@ -1,0 +1,18 @@
+[package]
+name = "qqbot-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Native Rust Tokio supervisor, diagnostics kernel, and loopback control plane for QQBot"
+
+[[bin]]
+name = "qqbot_core"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.104"
+parking_lot = "0.12.5"
+qqbot-core = { path = "../qqbot-core" }
+serde_json = "1.0.157"
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "process", "signal", "fs"] }

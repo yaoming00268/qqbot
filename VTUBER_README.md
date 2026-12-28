@@ -9,13 +9,13 @@
 在项目目录使用现有 Python：
 
 ```powershell
-& 'G:\shiyan\anaconda\python.exe' vtuber_service.py serve
+& 'python' vtuber_service.py serve
 ```
 
 另一个终端取得本机专用预览 URL，并用浏览器打开。URL 包含访问凭据，请只交给本机 GUI/浏览器，不能放入主代理上下文或公共截图。
 
 ```powershell
-& 'G:\shiyan\anaconda\python.exe' vtuber_service.py url
+& 'python' vtuber_service.py url
 ```
 
 普通浏览器首次播放需要点击“启用声音”。OBS 浏览器源通常允许自动播放。透明模式为 `/overlay`，带面板预览为 `/overlay?preview=1`。`avatar=0` 可隐藏浏览器角色，用浏览器仅提供字幕和音频，另由 VTube Studio 画面提供模型。
@@ -35,7 +35,7 @@
 重新获取浏览器资源：
 
 ```powershell
-& 'G:\shiyan\anaconda\python.exe' maintenance\vtuber_assets_setup.py
+& 'python' maintenance\vtuber_assets_setup.py
 ```
 
 Python 只需要项目已有的 `aiohttp`、`pydantic` 与 `requests`。预览验证另用已有 Playwright、Pillow 和本机 Chromium。服务运行时不访问 CDN。
@@ -128,15 +128,15 @@ API token 自动保存到 `data/vtuber/credentials.json`，可由 `QQBOT_VTUBER_
 独立 CLI 示例（需要服务已经运行）：
 
 ```powershell
-& 'G:\shiyan\anaconda\python.exe' vtuber_service.py execute --action obs.status
-& 'G:\shiyan\anaconda\python.exe' vtuber_service.py execute --action audio --payload-file local-audio-job.json
+& 'python' vtuber_service.py execute --action obs.status
+& 'python' vtuber_service.py execute --action audio --payload-file local-audio-job.json
 ```
 
 ## 已执行验证与打包
 
 ```powershell
-& 'G:\shiyan\anaconda\python.exe' -m pytest test_vtuber_runtime.py -q --junitxml=reports\vtuber-tests.xml
-& 'G:\shiyan\anaconda\python.exe' maintenance\vtuber_preview_verify.py --output reports\vtuber-preview
+& 'python' -m pytest test_vtuber_runtime.py -q --junitxml=reports\vtuber-tests.xml
+& 'python' maintenance\vtuber_preview_verify.py --output reports\vtuber-preview
 ```
 
 pytest 按项目约定进入独立 checkout。测试覆盖 HTTP/WS 鉴权与输入验证、本机 VTS 认证/热键/表情/口型协议 fixture、本机 OBS v5 challenge-response 与场景/音频/开停播 fixture，并实际启动独立 Chromium 验证真实 Live2D WebGL 渲染、透明 alpha、音频及 PCM 口型、连续音频队列。报告与截图在指定目录。未接入真实 B站账号、真实 OBS/VTS 实例，也未开播。

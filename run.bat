@@ -1,36 +1,25 @@
 @echo off
-setlocal
+setlocal DisableDelayedExpansion
 chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
 title QQBot Core
 
-if "%QQBOT_USE_SOURCE%"=="1" goto :SOURCE
-set "QQBOT_RUNTIME=%~dp0runtime\QQBot"
-set "QQBOT_RUNTIME_NAME="
-if exist "%~dp0runtime\active-runtime.txt" set /p "QQBOT_RUNTIME_NAME="<"%~dp0runtime\active-runtime.txt"
-if defined QQBOT_RUNTIME_NAME if exist "%~dp0runtime\%QQBOT_RUNTIME_NAME%\QQBot.exe" set "QQBOT_RUNTIME=%~dp0runtime\%QQBOT_RUNTIME_NAME%"
-if not exist "%QQBOT_RUNTIME%\QQBot.exe" goto :SOURCE
-"%QQBOT_RUNTIME%\QQBot.exe" --home "%~dp0." %*
-goto :DONE
-
-:SOURCE
-if exist "G:\shiyan\anaconda\python.exe" (
-    set "QQBOT_PYTHON=G:\shiyan\anaconda\python.exe"
-    goto :RUN_SOURCE
-)
-where python >nul 2>nul
+call "%~dp0_resolve_runtime.bat" core QQBot.exe qqbot_core.exe
 if errorlevel 1 (
-    echo [ERROR] No compiled runtime or Python environment found.
-    pause
+    if defined QQBOT_RESOLVED_ERR (
+        echo %QQBOT_RESOLVED_ERR%
+        pause
+    )
     exit /b 1
 )
-set "QQBOT_PYTHON=python"
 
-:RUN_SOURCE
-"%QQBOT_PYTHON%" -X utf8 -u main.py %*
+if "%QQBOT_RESOLVED_KIND%"=="source" (
+    "%QQBOT_RESOLVED_EXE%" -X utf8 -u src\main.py --home "%QQBOT_HOME%\." %*
+) else (
+    "%QQBOT_RESOLVED_EXE%" --home "%QQBOT_HOME%\." %*
+)
 
-:DONE
 set "QQBOT_EXIT=%ERRORLEVEL%"
 if not "%QQBOT_EXIT%"=="0" (
     echo [ERROR] Bot exited with code %QQBOT_EXIT%.

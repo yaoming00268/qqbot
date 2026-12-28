@@ -1,0 +1,16 @@
+services:
+  qqbot:
+    build: .
+    container_name: qqbot-core
+    restart: unless-stopped
+    environment:
+      - QQBOT_HOME=/app
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - QQ_BOT_SECRET=${QQ_BOT_SECRET:-}
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml
+      - ./personas.yaml:/app/personas.yaml
+    # Connect to host or sidecar NapCat OneBot v11 WebSocket (ws://napcat:3001)
+    # ports: []

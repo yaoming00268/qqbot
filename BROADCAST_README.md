@@ -14,11 +14,9 @@
 - `broadcast` 服务：保存动态/投稿草稿、平台回执和去重后的直播事件；凭据不进入代理上下文。
 - B站适配器：固定使用社区包 `bilibili-api-python==17.4.2`。它不是 B站官方开放平台 SDK，依赖登录 Cookie，正式发布前必须再次核验。其上游仓库已宣布停止维护，固定版本可能随平台变化失效。
 
-## 内置浏览器登录
+## 账号凭据配置
 
-在 Studio「直播与运营 → B站登录与自主运营」点击「内置浏览器登录」。弹出的窗口使用 Edge WebView2，登录页面来自 B站；可以扫码，也可以使用站点提供的密码、短信等选项。验证码由账号持有人直接在该窗口完成。登录后点击「检查登录」，再点「读取账号」向平台核验身份。
-
-登录浏览器没有 Studio 的 `js_api`，不能调用配置、文件或进程控制接口。浏览器使用独立的 `data/broadcast/browser-profile`，仅提取 B站域名的已知会话 Cookie。保存文件仍为 `bilibili.credentials_file`；Windows 下用当前用户的 DPAPI 加密，不把 Cookie 返回给模型或界面。已有明文 JSON 仍兼容，`BILIBILI_*` 环境变量继续优先；切换浏览器账号前需先清除这些环境变量。换号时先关闭内置 B站窗口，再点击「重新登录 / 换号」。
+> 注：2026-12-25 起旧版 Python/WebView2 Studio 内置 B站登录窗口（`bilibili_browser.py`）已随旧 GUI 一并退役。请通过 `BILIBILI_SESSDATA` / `BILIBILI_BILI_JCT` / `BILIBILI_BUVID3` 环境变量，或在 `bilibili.credentials_file`（Windows 下支持当前用户 DPAPI 加密 JSON，亦兼容已有明文 JSON）中提供账号凭据；Cookie 绝不暴露给模型上下文。切换账号前请先清除对应的 `BILIBILI_*` 环境变量。
 
 ## AI 自主浏览、讨论与账号运营
 

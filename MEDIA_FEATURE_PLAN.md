@@ -1,8 +1,8 @@
-> 实施补记：本方案保留为设计记录。代码、配置、GUI 和自动化验证已落地，实际支持范围与尚未进行的真实 QQ 联调见 [实施报告](G:/qqbot/IMPLEMENTATION_REPORT.md)。
+> 实施补记：本方案保留为设计记录。代码、配置、GUI 和自动化验证已落地，实际支持范围与尚未进行的真实 QQ 联调见 [实施报告](<QQBOT_ROOT>/IMPLEMENTATION_REPORT.md)。
 
 建议以 **OneBot / NapCat 为首个完整交付通道**，先实现图片、短视频和通用文件的可靠发送，再接入搜索和自然语言操作；官方 QQ 通道使用独立适配器。核心流程是：**理解请求 → 搜索真实资源 → 下载与校验 → 按通道发送 → 根据回执反馈结果**。
 
-本文件为基于 2026-10-27 工作区的设计方案，功能尚未实现。审阅发现与测试证据见 [代码审阅报告](G:/qqbot/CODE_REVIEW_REPORT_2026-10-27.md)。
+本文件为基于 2026-10-27 工作区的设计方案，功能尚未实现。审阅发现与测试证据见 [代码审阅报告](<QQBOT_ROOT>/CODE_REVIEW_REPORT_2026-10-27.md)。
 
 **当前代码可以复用的部分**
 
@@ -138,7 +138,7 @@ flowchart TD
     "group_id": 123456,
     "message": [
       {"type": "text", "data": {"text": "找到的橘猫图片"}},
-      {"type": "image", "data": {"file": "file:///G:/qqbot/data/cache/media/asset.jpg"}}
+      {"type": "image", "data": {"file": "file:///<QQBOT_ROOT>/data/cache/media/asset.jpg"}}
     ]
   },
   "echo": "job-generated-echo"
@@ -154,7 +154,7 @@ flowchart TD
   "action": "upload_group_file",
   "params": {
     "group_id": 123456,
-    "file": "G:/qqbot/data/cache/media/tutorial.pdf",
+    "file": "<QQBOT_ROOT>/data/cache/media/tutorial.pdf",
     "name": "教程.pdf"
   }
 }
@@ -244,7 +244,7 @@ media:
   cache_ttl_hours: 24
   cache_max_mb: 2048
   require_explicit_group_request: true
-  local_library_roots: ["G:/qqbot/data/library"]
+  local_library_roots: ["<QQBOT_ROOT>/data/library"]
   image_provider: "configured_provider"
   video_provider: "configured_provider"
 ```
